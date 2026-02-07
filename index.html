@@ -1,0 +1,2197 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { 
+  LayoutDashboard, 
+  Printer, 
+  ShoppingCart, 
+  Wallet, 
+  Users, 
+  Settings, 
+  Plus, 
+  Search, 
+  FileText, 
+  CheckCircle, 
+  Clock, 
+  AlertCircle, 
+  Trash2,
+  Edit,
+  X,
+  Menu,
+  ChevronRight,
+  TrendingUp,
+  TrendingDown,
+  DollarSign,
+  ArrowUpRight,
+  ArrowDownRight,
+  FileOutput,
+  Sparkles,
+  MessageSquare,
+  Loader2,
+  Save,
+  Tag,
+  UserCheck,
+  Percent,
+  Building,
+  MapPin,
+  Phone,
+  Mail,
+  Image as ImageIcon,
+  Upload,
+  UserPlus,
+  PackagePlus,
+  Maximize,
+  Calculator,
+  CreditCard,
+  FileCheck,
+  Receipt,
+  Banknote,
+  Coins
+} from 'lucide-react';
+
+// --- Konfigurasi Gemini API ---
+const apiKey = ""; // API Key akan disuntikkan oleh sistem saat runtime
+
+async function callGeminiAPI(prompt) {
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const data = await response.json();
+    return data.candidates[0].content.parts[0].text;
+  } catch (error) {
+    console.error("Error calling Gemini API:", error);
+    return null;
+  }
+}
+
+// --- Komponen UI Elegan ---
+const Card = ({ children, className = "" }) => (
+  <div className={`bg-white rounded-2xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07),0_10px_20px_-2px_rgba(0,0,0,0.04)] border border-gray-100 ${className}`}>
+    {children}
+  </div>
+);
+
+const Badge = ({ status }) => {
+  const styles = {
+    'Pending': 'bg-amber-50 text-amber-700 border-amber-100',
+    'Proses': 'bg-indigo-50 text-indigo-700 border-indigo-100',
+    'Selesai': 'bg-emerald-50 text-emerald-700 border-emerald-100',
+    'Diambil': 'bg-gray-100 text-gray-600 border-gray-200',
+  };
+  return (
+    <span className={`px-3 py-1 rounded-full text-xs font-semibold tracking-wide border ${styles[status] || styles['Pending']}`}>
+      {status}
+    </span>
+  );
+};
+
+const PaymentBadge = ({ status }) => {
+    const styles = {
+      'Unpaid': 'bg-red-50 text-red-600 border-red-100',
+      'DP': 'bg-orange-50 text-orange-600 border-orange-100',
+      'Paid': 'bg-green-50 text-green-600 border-green-100',
+    };
+    const labels = {
+        'Unpaid': 'Belum Bayar',
+        'DP': 'DP / Uang Muka',
+        'Paid': 'Lunas'
+    }
+    return (
+      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${styles[status] || styles['Unpaid']}`}>
+        {labels[status] || status}
+      </span>
+    );
+};
+
+const CustomerBadge = ({ type }) => {
+  if (type === 'Rekanan') {
+    return (
+      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200 uppercase tracking-wider">
+        Rekanan
+      </span>
+    );
+  }
+  return (
+    <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600 border border-gray-200 uppercase tracking-wider">
+      Umum
+    </span>
+  );
+};
+
+const Button = ({ children, onClick, variant = 'primary', className = "", icon: Icon, disabled = false }) => {
+  const variants = {
+    primary: 'bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-lg shadow-indigo-200',
+    secondary: 'bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 shadow-sm',
+    danger: 'bg-red-50 hover:bg-red-100 text-red-600 border border-red-100',
+    ghost: 'hover:bg-gray-100 text-gray-600',
+    ai: 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-lg shadow-emerald-200',
+  };
+  
+  return (
+    <button 
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex items-center justify-center gap-2 px-4 md:px-5 py-2 md:py-2.5 rounded-xl transition-all duration-300 font-medium text-xs md:text-sm disabled:opacity-50 disabled:cursor-not-allowed ${variants[variant]} ${className}`}
+    >
+      {Icon && <Icon size={16} strokeWidth={2} className="md:w-[18px] md:h-[18px]" />}
+      {children}
+    </button>
+  );
+};
+
+// --- Format Rupiah ---
+const formatRupiah = (number) => {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0
+  }).format(number);
+};
+
+// --- Data Awal (Mock Data) ---
+const INITIAL_COMPANY_PROFILE = {
+  name: 'FP Digital Printing',
+  address: 'Jl. Cetak Mencetak No. 123, Jakarta Selatan, Indonesia',
+  phone: '(021) 555-0123',
+  email: 'admin@fpdigital.com',
+  bankName: 'BCA',
+  bankAccount: '123-456-7890',
+  bankHolder: 'FP Digital Printing',
+  logo: null // Base64 string for logo
+};
+
+const INITIAL_ORDERS = [
+  { id: 'ORD-001', date: '2023-10-25', client: 'Percetakan A', customerType: 'Rekanan', poNumber: 'PO/MJ/X/23', item: 'Spanduk 3x1m', type: 'Outdoor', width: 3, height: 1, qty: 5, price: 18000, total: 270000, status: 'Selesai', paymentStatus: 'Paid', paidAmount: 270000 },
+  { id: 'ORD-002', date: '2023-10-26', client: 'Budi Santoso', customerType: 'Umum', poNumber: '-', item: 'Kartu Nama 2 Box', type: 'Digital A3+', width: 0, height: 0, qty: 2, price: 45000, total: 90000, status: 'Proses', paymentStatus: 'DP', paidAmount: 50000 },
+  { id: 'ORD-003', date: '2023-10-26', client: 'Cafe Kopi', customerType: 'Rekanan', poNumber: 'PO-CK-099', item: 'Sticker Vinyl Die Cut', type: 'Sticker', width: 0, height: 0, qty: 100, price: 1200, total: 120000, status: 'Pending', paymentStatus: 'Unpaid', paidAmount: 0 },
+];
+
+const INITIAL_EXPENSES = [
+  { id: 'EXP-001', date: '2023-10-24', item: 'Tinta Ecosolvent C,M,Y,K', category: 'Bahan Baku', amount: 1200000 },
+  { id: 'EXP-002', date: '2023-10-25', item: 'Kertas Art Paper A3+ 1 Rim', category: 'Bahan Baku', amount: 350000 },
+];
+
+// --- Data Daftar Harga & Rekanan ---
+const INITIAL_SERVICES = [
+  { id: 'SRV-001', name: 'Outdoor (Spanduk/Baliho)', unit: 'meter', priceGeneral: 25000, priceRekanan: 20000 },
+  { id: 'SRV-002', name: 'Indoor (X-Banner/Albatros)', unit: 'meter', priceGeneral: 85000, priceRekanan: 75000 },
+  { id: 'SRV-003', name: 'Sticker (Vinyl/Chromo)', unit: 'lbr A3', priceGeneral: 15000, priceRekanan: 10000 },
+  { id: 'SRV-004', name: 'Digital A3+ (Kartu Nama/Brosur)', unit: 'lbr A3', priceGeneral: 5000, priceRekanan: 3500 },
+  { id: 'SRV-005', name: 'Merchandise (Mug/Pin)', unit: 'pcs', priceGeneral: 25000, priceRekanan: 20000 },
+];
+
+const INITIAL_PARTNERS = [
+  { 
+    id: 'PRT-001', 
+    name: 'Percetakan A', 
+    phone: '08123456789',
+    customPrices: { 
+      'Outdoor (Spanduk/Baliho)': 18000, 
+      'Digital A3+ (Kartu Nama/Brosur)': 3000 
+    } 
+  },
+  { 
+    id: 'PRT-002', 
+    name: 'Duniagrafika', 
+    phone: '08987654321',
+    customPrices: {} 
+  },
+];
+
+// --- Komponen Cetak Dokumen (Unified Print Modal) ---
+const PrintPreviewModal = ({ order, companyProfile, type, onClose }) => {
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const getDocTitle = () => {
+    switch(type) {
+      case 'invoice': return 'INVOICE / TAGIHAN';
+      case 'tanda_terima': return 'TANDA TERIMA TAGIHAN';
+      default: return 'SURAT JALAN';
+    }
+  };
+
+  const remainingBalance = order.total - (order.paidAmount || 0);
+
+  return (
+    <div className="fixed inset-0 bg-gray-900/80 z-[60] flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto print:p-0 print:bg-white print:fixed print:inset-0 print:z-[100]">
+      <div className="bg-white w-full max-w-3xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:w-full print:max-w-none print:rounded-none">
+        {/* Toolbar (Hidden when printing) */}
+        <div className="bg-gray-800 text-white p-4 flex justify-between items-center print:hidden">
+          <h3 className="font-bold flex items-center gap-2 text-sm md:text-base"><Printer size={18}/> Preview: {getDocTitle()}</h3>
+          <div className="flex gap-2">
+            <button onClick={onClose} className="px-3 py-1.5 md:px-4 md:py-2 text-xs md:text-sm text-gray-300 hover:text-white">Tutup</button>
+            <button onClick={handlePrint} className="px-3 py-1.5 md:px-4 md:py-2 bg-indigo-600 hover:bg-indigo-700 rounded text-xs md:text-sm font-bold shadow-lg">Cetak</button>
+          </div>
+        </div>
+
+        {/* Printable Area */}
+        <div className="p-6 md:p-10 text-gray-900 print:p-8 font-serif bg-white h-full overflow-x-auto relative" id="printable-area">
+          
+          {/* LUNAS Stamp */}
+          {type === 'invoice' && order.paymentStatus === 'Paid' && (
+             <div className="absolute top-10 right-10 opacity-20 transform rotate-[-15deg] pointer-events-none border-4 border-green-600 rounded-xl px-4 py-2">
+                <span className="text-6xl font-black text-green-600 uppercase tracking-widest">LUNAS</span>
+             </div>
+          )}
+
+          {/* Header */}
+          <div className="flex flex-col md:flex-row justify-between items-start border-b-2 border-gray-800 pb-6 mb-8 gap-6 md:gap-0">
+            <div className="flex gap-4 items-center">
+               {companyProfile.logo ? (
+                  <img src={companyProfile.logo} alt="Logo" className="h-16 md:h-20 w-auto object-contain" />
+               ) : (
+                  <div className="h-16 w-16 bg-gray-200 rounded flex items-center justify-center text-gray-400">
+                    <Printer size={32} />
+                  </div>
+               )}
+              <div>
+                <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-gray-900 uppercase">{companyProfile.name}</h1>
+                <p className="text-xs md:text-sm font-bold text-indigo-800 tracking-widest uppercase mt-1">Printing Solution</p>
+                <div className="mt-2 text-xs md:text-sm text-gray-600">
+                  <p>{companyProfile.address}</p>
+                  <p>Telp: {companyProfile.phone} | Email: {companyProfile.email}</p>
+                </div>
+              </div>
+            </div>
+            <div className="text-left md:text-right w-full md:w-auto">
+              <h2 className="text-xl md:text-2xl font-bold uppercase tracking-widest text-gray-400 mb-2">{getDocTitle()}</h2>
+              {type !== 'tanda_terima' && (
+                  <p className="font-mono text-base md:text-lg font-bold">{order.id}</p>
+              )}
+              <p className="text-xs md:text-sm text-gray-500 mt-1">{new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+            </div>
+          </div>
+
+          {/* Info Section */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-12 mb-8">
+            <div>
+              <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Kepada Yth:</h4>
+              <p className="font-bold text-lg">{order.client}</p>
+              <p className="text-sm text-gray-600">{order.customerType} Customer</p>
+              {type === 'invoice' && order.customerType === 'Rekanan' && (
+                 <p className="text-xs text-indigo-600 mt-1 font-semibold">*Harga Khusus Rekanan</p>
+              )}
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Referensi:</h4>
+              {type === 'tanda_terima' ? (
+                // Referensi khusus Tanda Terima
+                <div className="flex justify-between text-sm border-b border-dotted border-gray-300 py-1">
+                   <span className="text-gray-600">Perihal</span>
+                   <span className="font-bold">Penagihan</span>
+                </div>
+              ) : (
+                // Referensi Standard
+                <div className="flex justify-between text-sm border-b border-dotted border-gray-300 py-1">
+                  <span className="text-gray-600">No. PO</span>
+                  <span className="font-mono font-bold">{order.poNumber || '-'}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-sm border-b border-dotted border-gray-300 py-1 mt-1">
+                <span className="text-gray-600">Tgl Order</span>
+                <span>{order.date}</span>
+              </div>
+              {type === 'invoice' && (
+                <div className="flex justify-between text-sm border-b border-dotted border-gray-300 py-1 mt-1">
+                  <span className="text-gray-600">Jatuh Tempo</span>
+                  <span>COD / Tunai</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Table Content */}
+          <table className="w-full mb-8 border-collapse">
+            <thead>
+              <tr className="bg-gray-100 border-y-2 border-gray-800">
+                <th className="py-3 px-4 text-left font-bold text-xs md:text-sm uppercase">No</th>
+                
+                {/* LOGIKA HEADER TABEL */}
+                {type === 'tanda_terima' ? (
+                    // Header Khusus Tanda Terima
+                    <>
+                        <th className="py-3 px-4 text-left font-bold text-xs md:text-sm uppercase">Keterangan / No. Invoice</th>
+                        <th className="py-3 px-4 text-right font-bold text-xs md:text-sm uppercase">Total Tagihan</th>
+                    </>
+                ) : (
+                    // Header Standard (Surat Jalan & Invoice)
+                    <>
+                        <th className="py-3 px-4 text-left font-bold text-xs md:text-sm uppercase">Deskripsi Item</th>
+                        <th className="py-3 px-4 text-center font-bold text-xs md:text-sm uppercase hidden md:table-cell">Dimensi</th>
+                        <th className="py-3 px-4 text-center font-bold text-xs md:text-sm uppercase">Qty</th>
+                        {type === 'invoice' && (
+                        <>
+                            <th className="py-3 px-4 text-right font-bold text-xs md:text-sm uppercase hidden md:table-cell">Harga Satuan</th>
+                            <th className="py-3 px-4 text-right font-bold text-xs md:text-sm uppercase">Total</th>
+                        </>
+                        )}
+                        {type !== 'invoice' && (
+                        <th className="py-3 px-4 text-center font-bold text-xs md:text-sm uppercase hidden md:table-cell">Cek</th>
+                        )}
+                    </>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-b border-gray-200">
+                <td className="py-4 px-4 text-sm text-center">1</td>
+                
+                {/* LOGIKA ISI TABEL */}
+                {type === 'tanda_terima' ? (
+                    // Isi Khusus Tanda Terima (Hanya No Invoice & Total)
+                    <>
+                        <td className="py-4 px-4">
+                            <p className="font-bold text-gray-900 text-sm md:text-base">Invoice No: {order.id}</p>
+                            <p className="text-xs text-gray-500 italic mt-1">Tanggal Pesanan: {order.date}</p>
+                        </td>
+                        <td className="py-4 px-4 text-right font-bold text-lg md:text-xl text-gray-800">
+                            {formatRupiah(order.total)}
+                        </td>
+                    </>
+                ) : (
+                    // Isi Standard (Surat Jalan & Invoice)
+                    <>
+                        <td className="py-4 px-4">
+                        <p className="font-bold text-gray-900 text-sm md:text-base">{order.item}</p>
+                        <p className="text-xs text-gray-500 italic mt-1">Type: {order.type}</p>
+                        {/* Mobile Dimensi display if hidden in column */}
+                        <div className="md:hidden text-xs text-gray-500 mt-1">
+                            {order.width && order.height ? `${order.width}m x ${order.height}m` : ''}
+                        </div>
+                        </td>
+                        <td className="py-4 px-4 text-center text-sm text-gray-600 hidden md:table-cell">
+                        {order.width && order.height ? (
+                            <span className="font-mono">{order.width}m x {order.height}m</span>
+                        ) : (
+                            '-'
+                        )}
+                        </td>
+                        <td className="py-4 px-4 text-center font-mono font-bold text-sm">{order.qty}</td>
+                        {type === 'invoice' && (
+                        <>
+                            <td className="py-4 px-4 text-right text-sm hidden md:table-cell">{formatRupiah(order.price)}</td>
+                            <td className="py-4 px-4 text-right font-bold text-sm md:text-base">{formatRupiah(order.total)}</td>
+                        </>
+                        )}
+                        {type !== 'invoice' && (
+                        <td className="py-4 px-4 text-center hidden md:table-cell">
+                            <div className="w-4 h-4 border border-gray-400 mx-auto"></div>
+                        </td>
+                        )}
+                    </>
+                )}
+              </tr>
+            </tbody>
+          </table>
+
+          {/* Totals Section for Invoice */}
+          {type === 'invoice' && (
+            <div className="flex justify-end mb-12">
+               <div className="w-full md:w-1/2">
+                  <div className="flex justify-between py-2 border-b border-gray-200">
+                     <span className="text-gray-600 text-sm">Subtotal</span>
+                     <span className="font-bold text-sm">{formatRupiah(order.total)}</span>
+                  </div>
+                  <div className="flex justify-between py-2 border-b border-gray-200 bg-gray-50 px-2 rounded">
+                     <span className="text-gray-600 text-sm flex items-center gap-2">
+                        {order.paymentStatus === 'DP' ? 'Dibayar (DP)' : order.paymentStatus === 'Paid' ? 'Dibayar (Lunas)' : 'Dibayar'}
+                     </span>
+                     <span className="font-bold text-sm text-green-700">- {formatRupiah(order.paidAmount || 0)}</span>
+                  </div>
+                  <div className="flex justify-between py-3 border-b-2 border-gray-800 mt-1">
+                     <span className="text-base md:text-lg font-bold text-gray-800 uppercase">Sisa Tagihan</span>
+                     <span className={`text-lg md:text-xl font-bold ${remainingBalance > 0 ? 'text-red-600' : 'text-gray-800'}`}>
+                        {formatRupiah(remainingBalance)}
+                     </span>
+                  </div>
+               </div>
+            </div>
+          )}
+
+          {/* Payment Info for Invoice */}
+          {type === 'invoice' && (
+             <div className="mb-12 bg-blue-50 p-4 rounded border border-blue-100 flex flex-col md:flex-row gap-4">
+                <div className="p-2 bg-white rounded text-blue-600 h-fit w-fit">
+                   <CreditCard size={24}/>
+                </div>
+                <div>
+                   <h5 className="font-bold text-sm text-blue-800 mb-1">Pembayaran Transfer:</h5>
+                   <p className="text-sm text-gray-700 font-medium">{companyProfile.bankName} - {companyProfile.bankAccount}</p>
+                   <p className="text-sm text-gray-600">A/N: {companyProfile.bankHolder}</p>
+                   <p className="text-xs text-gray-500 mt-2 italic">*Mohon sertakan No. Invoice pada berita transfer.</p>
+                </div>
+             </div>
+          )}
+
+          {/* Note Area */}
+          <div className="mb-12">
+             {type === 'tanda_terima' ? (
+                <div className="bg-gray-50 p-4 border border-gray-200 rounded">
+                   <h5 className="font-bold text-xs uppercase text-gray-500 mb-2">Konfirmasi Penerimaan:</h5>
+                   <p className="text-sm text-gray-600">Telah diterima Invoice/Tagihan asli sesuai nomor di atas. Pembayaran akan diproses sesuai jadwal yang disepakati.</p>
+                </div>
+             ) : (
+                <div className="bg-gray-50 p-4 border border-gray-200 rounded">
+                  <h5 className="font-bold text-xs uppercase text-gray-500 mb-2">Catatan:</h5>
+                  <p className="text-sm text-gray-600">Barang telah diperiksa dalam kondisi baik. Komplain maksimal 1x24 jam setelah barang diterima.</p>
+                </div>
+             )}
+          </div>
+
+          {/* Signatures */}
+          <div className="grid grid-cols-3 gap-4 text-center">
+            <div>
+              <p className="text-[10px] md:text-xs font-bold uppercase text-gray-500 mb-12 md:mb-16">{type === 'surat_jalan' ? 'Penerima Barang' : 'Penerima / Klien'}</p>
+              <div className="border-t border-gray-400 mx-2 md:mx-8"></div>
+              <p className="text-[10px] md:text-xs text-gray-400 mt-2">( Tanda Tangan )</p>
+            </div>
+            {type === 'surat_jalan' && (
+              <div>
+                <p className="text-[10px] md:text-xs font-bold uppercase text-gray-500 mb-12 md:mb-16">Pengirim / Kurir</p>
+                <div className="border-t border-gray-400 mx-2 md:mx-8"></div>
+              </div>
+            )}
+            <div className={type !== 'surat_jalan' ? 'col-start-3' : ''}>
+              <p className="text-[10px] md:text-xs font-bold uppercase text-gray-500 mb-12 md:mb-16">{type === 'tanda_terima' ? 'Yang Menyerahkan' : 'Hormat Kami'}</p>
+              <div className="border-t border-gray-400 mx-2 md:mx-8"></div>
+              <p className="text-xs md:text-sm font-bold mt-2">Admin</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// --- Komponen Utama Aplikasi ---
+export default function App() {
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  
+  // State Data
+  const [companyProfile, setCompanyProfile] = useState(INITIAL_COMPANY_PROFILE);
+  const [orders, setOrders] = useState(INITIAL_ORDERS);
+  const [expenses, setExpenses] = useState(INITIAL_EXPENSES);
+  const [services, setServices] = useState(INITIAL_SERVICES); 
+  const [partners, setPartners] = useState(INITIAL_PARTNERS);
+  
+  // State Form & Modal
+  const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
+  const [editingOrderId, setEditingOrderId] = useState(null); // ID Order yang sedang diedit
+  const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+  const [isAddPartnerModalOpen, setIsAddPartnerModalOpen] = useState(false);
+  const [isAddServiceModalOpen, setIsAddServiceModalOpen] = useState(false);
+  
+  // State Print (Updated)
+  const [printData, setPrintData] = useState(null); // { order, type }
+  const [showPrintOptions, setShowPrintOptions] = useState(null); // ID order yang sedang dibuka menu print-nya
+
+  const [searchTerm, setSearchTerm] = useState('');
+  
+  const [editingPartner, setEditingPartner] = useState(null); 
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiAnalysisResult, setAiAnalysisResult] = useState(null);
+  const [showMagicInput, setShowMagicInput] = useState(false);
+  const [magicInputText, setMagicInputText] = useState('');
+
+  // State Form Input Pesanan
+  const [newOrder, setNewOrder] = useState({
+    client: '', 
+    item: '', 
+    type: 'Outdoor', // Default type
+    width: 0, 
+    height: 0, 
+    qty: 1, 
+    price: 0, 
+    status: 'Pending',
+    customerType: 'Umum',
+    poNumber: '',
+    paymentStatus: 'Unpaid', // 'Unpaid', 'DP', 'Paid'
+    paidAmount: 0
+  });
+  
+  const [newExpense, setNewExpense] = useState({
+    item: '', category: 'Bahan Baku', amount: 0
+  });
+
+  const [newPartner, setNewPartner] = useState({ name: '', phone: '' });
+  const [newService, setNewService] = useState({ name: '', unit: '', priceGeneral: 0, priceRekanan: 0 });
+
+  // Init Sidebar untuk Mobile
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth < 768) {
+        setSidebarOpen(false);
+      } else {
+        setSidebarOpen(true);
+      }
+    };
+    
+    // Set initial state
+    handleResize();
+
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  // --- Logika Update Harga Otomatis ---
+  useEffect(() => {
+    // Skip auto price update if editing to allow custom prices to stay, 
+    // OR allow it if you want real-time recalculation. 
+    // Here we skip if editing to prevent overwriting existing data unless user changes type/client.
+    // However, for simplicity and expected behavior in new orders, we keep it active.
+    // You might want to add a check: if(editingOrderId) return; if desired.
+    
+    const selectedService = services.find(s => s.name === newOrder.type);
+    
+    if (selectedService) {
+      let autoPrice = selectedService.priceGeneral;
+
+      if (newOrder.customerType === 'Rekanan') {
+        const selectedPartner = partners.find(p => p.name === newOrder.client);
+
+        if (selectedPartner) {
+           const customPrice = selectedPartner.customPrices[selectedService.name];
+           if (customPrice) {
+             autoPrice = customPrice;
+           } else {
+             autoPrice = selectedService.priceRekanan;
+           }
+        } else {
+           autoPrice = selectedService.priceRekanan;
+        }
+      }
+      
+      // Only auto-update price if it's 0 (fresh) or we want aggressive updating.
+      // For better UX during edit, maybe only update if the price is 0 or user changes type.
+      // For now we allow update but you can manually override in the form.
+      if (!editingOrderId || newOrder.price === 0) {
+          setNewOrder(prev => ({
+            ...prev,
+            price: autoPrice
+          }));
+      }
+    }
+  }, [newOrder.type, newOrder.customerType, newOrder.client, services, partners, editingOrderId]);
+
+  // Efek samping untuk mengatur Paid Amount otomatis jika status Lunas
+  useEffect(() => {
+     if (newOrder.paymentStatus === 'Paid') {
+         const total = calculateTotalEstimate();
+         setNewOrder(prev => ({...prev, paidAmount: total}));
+     } else if (newOrder.paymentStatus === 'Unpaid') {
+         setNewOrder(prev => ({...prev, paidAmount: 0}));
+     }
+  }, [newOrder.paymentStatus, newOrder.qty, newOrder.width, newOrder.height, newOrder.price]);
+
+
+  // --- Helper Kalkulasi ---
+  const calculateTotalEstimate = () => {
+    const selectedService = services.find(s => s.name === newOrder.type);
+    const isMeter = selectedService && selectedService.unit.toLowerCase() === 'meter';
+    
+    let total = 0;
+    if (isMeter) {
+      total = (newOrder.width || 0) * (newOrder.height || 0) * newOrder.qty * newOrder.price;
+    } else {
+      total = newOrder.qty * newOrder.price;
+    }
+    return total;
+  };
+
+
+  // --- Logika Bisnis ---
+  const stats = useMemo(() => {
+    const totalRevenue = orders.reduce((acc, curr) => acc + curr.total, 0);
+    const totalExpenses = expenses.reduce((acc, curr) => acc + curr.amount, 0);
+    const netProfit = totalRevenue - totalExpenses;
+    const pendingCount = orders.filter(o => o.status === 'Pending').length;
+    const processCount = orders.filter(o => o.status === 'Proses').length;
+    
+    return { totalRevenue, totalExpenses, netProfit, pendingCount, processCount };
+  }, [orders, expenses]);
+
+  // --- AI Handlers ---
+  const handleMagicInput = async () => {
+    if (!magicInputText.trim()) return;
+
+    setAiLoading(true);
+    const prompt = `
+      Anda adalah asisten admin percetakan. Ekstrak data pesanan dari teks chat berikut menjadi format JSON.
+      Teks: "${magicInputText}"
+      
+      Daftar Layanan yang Tersedia: ${services.map(s => s.name).join(', ')}
+      Daftar Rekanan yang Tersedia: ${partners.map(p => p.name).join(', ')}
+
+      Format JSON yang diharapkan:
+      {
+        "client": "Nama Pelanggan / Rekanan (cocokkan dengan daftar rekanan jika mirip)",
+        "customerType": "Jika nama cocok dengan daftar rekanan, isi 'Rekanan', jika tidak 'Umum'",
+        "item": "Deskripsi barang yang dipesan",
+        "type": "Salah satu dari daftar layanan di atas yang paling mendekati",
+        "qty": Angka jumlah (number),
+        "width": Angka panjang dalam meter (jika ada, default 0),
+        "height": Angka lebar dalam meter (jika ada, default 0)
+      }
+      
+      Hanya berikan JSON murni tanpa markdown.
+    `;
+
+    const result = await callGeminiAPI(prompt);
+    setAiLoading(false);
+
+    if (result) {
+      try {
+        const cleanJson = result.replace(/```json/g, '').replace(/```/g, '').trim();
+        const parsedData = JSON.parse(cleanJson);
+        
+        const matchedService = services.find(s => s.name === parsedData.type) || services[0];
+
+        setNewOrder(prev => ({
+          ...prev,
+          client: parsedData.client || prev.client,
+          customerType: parsedData.customerType || 'Umum',
+          item: parsedData.item || prev.item,
+          type: matchedService.name,
+          qty: parsedData.qty || 1,
+          width: parsedData.width || 0,
+          height: parsedData.height || 0
+        }));
+        setShowMagicInput(false);
+      } catch (e) {
+        alert("Gagal memproses data otomatis. Silakan isi manual.");
+      }
+    }
+  };
+
+  const handleAiAnalysis = async () => {
+    setAiLoading(true);
+    const prompt = `
+      Analisis data bisnis percetakan ini dan berikan 3 saran singkat dan actionable dalam Bahasa Indonesia untuk meningkatkan profit.
+      Data:
+      - Total Omzet: ${formatRupiah(stats.totalRevenue)}
+      - Total Pengeluaran: ${formatRupiah(stats.totalExpenses)}
+      - Profit Bersih: ${formatRupiah(stats.netProfit)}
+      - Jumlah Pesanan Pending: ${stats.pendingCount}
+      
+      Gunakan gaya bahasa profesional namun santai.
+    `;
+
+    const result = await callGeminiAPI(prompt);
+    setAiAnalysisResult(result);
+    setAiLoading(false);
+  };
+
+  // --- Handlers ---
+  const handleAddOrder = (e) => {
+    e.preventDefault();
+    const totalCalc = calculateTotalEstimate(); 
+    
+    // Logic tambahan untuk memastikan paidAmount valid
+    let finalPaidAmount = newOrder.paidAmount;
+    if (newOrder.paymentStatus === 'Paid') finalPaidAmount = totalCalc;
+    if (newOrder.paymentStatus === 'Unpaid') finalPaidAmount = 0;
+
+    if (editingOrderId) {
+      // Logic Update Pesanan
+      setOrders(orders.map(o => o.id === editingOrderId ? {
+        ...o,
+        ...newOrder,
+        total: totalCalc,
+        paidAmount: finalPaidAmount
+      } : o));
+      setEditingOrderId(null);
+    } else {
+      // Logic Pesanan Baru
+      const order = {
+        id: `ORD-${Math.floor(Math.random() * 10000)}`,
+        date: new Date().toISOString().split('T')[0],
+        total: totalCalc,
+        ...newOrder,
+        paidAmount: finalPaidAmount
+      };
+      setOrders([order, ...orders]);
+    }
+
+    setIsOrderModalOpen(false);
+    resetOrderForm();
+  };
+
+  const handleEditOrder = (order) => {
+    setEditingOrderId(order.id);
+    setNewOrder({
+      client: order.client,
+      item: order.item,
+      type: order.type,
+      width: order.width || 0,
+      height: order.height || 0,
+      qty: order.qty,
+      price: order.price,
+      status: order.status,
+      customerType: order.customerType,
+      poNumber: order.poNumber || '',
+      paymentStatus: order.paymentStatus || 'Unpaid',
+      paidAmount: order.paidAmount || 0
+    });
+    setIsOrderModalOpen(true);
+  };
+
+  const resetOrderForm = () => {
+    setNewOrder({ 
+      client: '', item: '', type: services[0].name, qty: 1, price: services[0].priceGeneral, status: 'Pending',
+      customerType: 'Umum', poNumber: '', width: 0, height: 0, paymentStatus: 'Unpaid', paidAmount: 0
+    });
+    setMagicInputText('');
+    setShowMagicInput(false);
+    setEditingOrderId(null);
+  };
+
+  const closeOrderModal = () => {
+    setIsOrderModalOpen(false);
+    resetOrderForm();
+  };
+
+  const handleAddExpense = (e) => {
+    e.preventDefault();
+    const expense = {
+      id: `EXP-${Math.floor(Math.random() * 10000)}`,
+      date: new Date().toISOString().split('T')[0],
+      ...newExpense
+    };
+    setExpenses([expense, ...expenses]);
+    setIsExpenseModalOpen(false);
+    setNewExpense({ item: '', category: 'Bahan Baku', amount: 0 });
+  };
+
+  const handleAddPartner = (e) => {
+    e.preventDefault();
+    const partner = {
+      id: `PRT-${Math.floor(Math.random() * 10000)}`,
+      name: newPartner.name,
+      phone: newPartner.phone,
+      customPrices: {}
+    };
+    setPartners([...partners, partner]);
+    setIsAddPartnerModalOpen(false);
+    setNewPartner({ name: '', phone: '' });
+  };
+
+  const handleAddService = (e) => {
+    e.preventDefault();
+    const service = {
+      id: `SRV-${Math.floor(Math.random() * 10000)}`,
+      ...newService
+    };
+    setServices([...services, service]);
+    setIsAddServiceModalOpen(false);
+    setNewService({ name: '', unit: '', priceGeneral: 0, priceRekanan: 0 });
+  };
+
+  const handleDeletePartner = (id) => {
+      if(confirm('Hapus rekanan ini?')) {
+          setPartners(partners.filter(p => p.id !== id));
+      }
+  };
+  
+  const handleDeleteService = (id) => {
+      if(confirm('Hapus layanan ini?')) {
+          setServices(services.filter(s => s.id !== id));
+      }
+  };
+
+  const handleUpdateService = (id, field, value) => {
+    setServices(services.map(service => 
+      service.id === id ? { ...service, [field]: value } : service
+    ));
+  };
+
+  const handleSavePartnerPrice = (partnerId, serviceName, newPrice) => {
+    setPartners(partners.map(p => {
+      if (p.id === partnerId) {
+        const newCustomPrices = { ...p.customPrices };
+        if (newPrice && newPrice !== '') {
+          newCustomPrices[serviceName] = parseInt(newPrice);
+        } else {
+          delete newCustomPrices[serviceName]; 
+        }
+        return { ...p, customPrices: newCustomPrices };
+      }
+      return p;
+    }));
+  };
+
+  const handleLogoUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setCompanyProfile(prev => ({ ...prev, logo: reader.result }));
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const updateStatus = (id, newStatus) => {
+    setOrders(orders.map(o => o.id === id ? { ...o, status: newStatus } : o));
+  };
+
+  const deleteOrder = (id) => {
+    if(confirm('Hapus pesanan ini?')) {
+      setOrders(orders.filter(o => o.id !== id));
+    }
+  };
+
+  const deleteExpense = (id) => {
+    setExpenses(expenses.filter(e => e.id !== id));
+  };
+
+  // --- Sub-Components Views ---
+
+  const StatCard = ({ title, value, icon: Icon, colorClass, trend }) => (
+    <Card className="p-4 md:p-6 transition-transform hover:-translate-y-1 duration-300">
+      <div className="flex justify-between items-start mb-4">
+        <div className={`p-3 rounded-2xl ${colorClass}`}>
+          <Icon size={24} className="opacity-80" />
+        </div>
+        {trend && (
+          <span className="flex items-center text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-1 rounded-full">
+            <ArrowUpRight size={12} className="mr-1" />
+            +4.5%
+          </span>
+        )}
+      </div>
+      <div>
+        <p className="text-sm text-gray-500 font-medium mb-1">{title}</p>
+        <h3 className="text-xl md:text-2xl font-bold text-gray-800 tracking-tight">{value}</h3>
+      </div>
+    </Card>
+  );
+
+  const DashboardView = () => (
+    <div className="space-y-8 animate-in fade-in duration-500">
+      {/* Grid Stats */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+        <StatCard 
+          title="Total Omzet" 
+          value={formatRupiah(stats.totalRevenue)} 
+          icon={TrendingUp}
+          colorClass="bg-blue-50 text-blue-600"
+          trend={true}
+        />
+        <StatCard 
+          title="Laba Bersih" 
+          value={formatRupiah(stats.netProfit)} 
+          icon={Wallet}
+          colorClass="bg-emerald-50 text-emerald-600"
+          trend={true}
+        />
+        <StatCard 
+          title="Pesanan Pending" 
+          value={stats.pendingCount} 
+          icon={Clock}
+          colorClass="bg-amber-50 text-amber-600"
+        />
+        <StatCard 
+          title="Sedang Proses" 
+          value={stats.processCount} 
+          icon={Printer}
+          colorClass="bg-indigo-50 text-indigo-600"
+        />
+      </div>
+
+      {/* AI Analysis Section */}
+      <Card className="p-6 border-indigo-100 bg-gradient-to-br from-white to-indigo-50/30">
+        <div className="flex flex-col md:flex-row justify-between items-start mb-4 gap-4 md:gap-0">
+          <div className="flex items-center gap-2">
+            <div className="p-2 bg-indigo-100 rounded-lg text-indigo-600">
+              <Sparkles size={20} />
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-800">Analisis Bisnis Cerdas</h3>
+              <p className="text-sm text-gray-500">Dapatkan saran berbasis AI untuk tokomu</p>
+            </div>
+          </div>
+          <Button onClick={handleAiAnalysis} variant="ai" icon={Sparkles} disabled={aiLoading} className="w-full md:w-auto">
+            {aiLoading ? 'Menganalisis...' : 'Analisis Sekarang'}
+          </Button>
+        </div>
+        
+        {aiLoading && (
+          <div className="py-8 flex justify-center items-center text-indigo-500 gap-2">
+            <Loader2 className="animate-spin" /> Sedang berpikir...
+          </div>
+        )}
+
+        {aiAnalysisResult && !aiLoading && (
+          <div className="bg-white/80 p-4 rounded-xl border border-indigo-100 text-gray-700 text-sm leading-relaxed whitespace-pre-line animate-in slide-in-from-top-2">
+            {aiAnalysisResult}
+          </div>
+        )}
+      </Card>
+
+      {/* Recent Orders Table */}
+      <Card className="overflow-hidden border-0">
+        <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gradient-to-r from-white to-gray-50/50">
+          <div>
+            <h3 className="font-bold text-lg text-gray-800">Pesanan Terbaru</h3>
+            <p className="text-sm text-gray-500 mt-0.5">Pantau pesanan yang baru masuk</p>
+          </div>
+          <button onClick={() => setActiveTab('orders')} className="text-sm font-medium text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors px-3 py-1.5 rounded-lg hover:bg-indigo-50">
+            Lihat Semua <ChevronRight size={16} />
+          </button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-gray-50/80 text-gray-500 font-medium border-b border-gray-100">
+              <tr>
+                <th className="px-6 py-4 rounded-tl-lg whitespace-nowrap">ID Pesanan</th>
+                <th className="px-6 py-4 whitespace-nowrap">Pelanggan</th>
+                <th className="px-6 py-4 whitespace-nowrap">Item</th>
+                <th className="px-6 py-4 whitespace-nowrap">Total</th>
+                <th className="px-6 py-4 rounded-tr-lg whitespace-nowrap">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-50">
+              {orders.slice(0, 5).map((order) => (
+                <tr key={order.id} className="hover:bg-gray-50/80 transition-colors">
+                  <td className="px-6 py-4 font-mono text-gray-500 text-xs">{order.id}</td>
+                  <td className="px-6 py-4 font-semibold text-gray-700">
+                    {order.client}
+                    <div className="mt-1">
+                      <CustomerBadge type={order.customerType} />
+                    </div>
+                  </td>
+                  <td className="px-6 py-4 text-gray-600">
+                    {order.item}
+                    {order.width && order.height ? <span className="text-xs ml-1 bg-gray-100 px-1 rounded border border-gray-200 block md:inline w-fit mt-1 md:mt-0">({order.width}m x {order.height}m)</span> : null}
+                  </td>
+                  <td className="px-6 py-4 text-gray-800 font-medium">{formatRupiah(order.total)}</td>
+                  <td className="px-6 py-4">
+                    <Badge status={order.status} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+
+  const OrdersView = () => (
+    <div className="space-y-6 animate-in fade-in duration-500">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
+        <div className="relative w-full sm:w-80">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+          <input 
+            type="text" 
+            placeholder="Cari pesanan, klien, PO..." 
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300 transition-all text-sm"
+          />
+        </div>
+        <Button onClick={() => setIsOrderModalOpen(true)} icon={Plus} className="w-full sm:w-auto">Pesanan Baru</Button>
+      </div>
+
+      <Card className="overflow-hidden border-0 pb-12">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-gray-50 text-gray-600 font-semibold border-b border-gray-100 uppercase tracking-wider text-xs">
+              <tr>
+                <th className="px-6 py-4 whitespace-nowrap">Info Order</th>
+                <th className="px-6 py-4 whitespace-nowrap">Pelanggan</th>
+                <th className="px-6 py-4 whitespace-nowrap">Detail Item</th>
+                <th className="px-6 py-4 whitespace-nowrap">Pembayaran</th>
+                <th className="px-6 py-4 whitespace-nowrap">Status</th>
+                <th className="px-6 py-4 text-right whitespace-nowrap">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-50">
+              {orders.filter(o => 
+                o.client.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                o.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (o.poNumber && o.poNumber.toLowerCase().includes(searchTerm.toLowerCase()))
+              ).map((order) => (
+                <tr key={order.id} className="hover:bg-gray-50/80 group transition-all">
+                  <td className="px-6 py-5">
+                    <div className="font-mono text-xs text-gray-500 mb-1">{order.date}</div>
+                    <div className="font-bold text-gray-800 text-sm">{order.id}</div>
+                    {order.poNumber && order.poNumber !== '-' && (
+                      <div className="mt-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] bg-blue-50 text-blue-700 border border-blue-100">
+                        PO: {order.poNumber}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-6 py-5">
+                    <div className="font-semibold text-gray-800 text-base">{order.client}</div>
+                    <div className="mt-1">
+                      <CustomerBadge type={order.customerType} />
+                    </div>
+                  </td>
+                  <td className="px-6 py-5">
+                    <div className="text-gray-700 font-medium min-w-[150px]">{order.item}</div>
+                    <div className="text-xs text-gray-500 mt-1 flex flex-col gap-1">
+                      <div className="flex items-center gap-2">
+                        <span className="bg-gray-100 px-2 py-0.5 rounded text-gray-600 whitespace-nowrap">{order.type}</span>
+                        <span>•</span>
+                        <span className="font-bold whitespace-nowrap">{order.qty} pcs</span>
+                      </div>
+                      {order.width && order.height ? (
+                        <div className="text-gray-500 flex items-center gap-1 whitespace-nowrap">
+                           <Maximize size={10} /> 
+                           <span>{order.width}m x {order.height}m</span>
+                           <span className="text-gray-400">({(order.width * order.height).toFixed(2)} m²)</span>
+                        </div>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="px-6 py-5">
+                    <div className="font-bold text-gray-800">{formatRupiah(order.total)}</div>
+                    <div className="mt-1.5 flex flex-col gap-1">
+                       <PaymentBadge status={order.paymentStatus || 'Unpaid'} />
+                       {order.paymentStatus === 'DP' && (
+                          <span className="text-[10px] text-gray-500">
+                             Sisa: <span className="text-red-600 font-bold">{formatRupiah(order.total - (order.paidAmount || 0))}</span>
+                          </span>
+                       )}
+                    </div>
+                  </td>
+                  <td className="px-6 py-5">
+                    <div className="relative inline-block group-hover:block">
+                      <select 
+                        value={order.status}
+                        onChange={(e) => updateStatus(order.id, e.target.value)}
+                        className="opacity-0 absolute inset-0 w-full cursor-pointer z-10"
+                      />
+                      <Badge status={order.status} />
+                    </div>
+                  </td>
+                  <td className="px-6 py-5 text-right relative">
+                    <div className="flex justify-end gap-2 opacity-60 group-hover:opacity-100 transition-opacity">
+                      
+                      {/* Tombol Print dengan Popover Menu */}
+                      <div className="relative">
+                        <button 
+                          onClick={() => setShowPrintOptions(showPrintOptions === order.id ? null : order.id)}
+                          className={`p-2 rounded-lg transition-colors ${showPrintOptions === order.id ? 'bg-indigo-100 text-indigo-700' : 'text-gray-400 hover:text-indigo-600 hover:bg-indigo-50'}`}
+                          title="Cetak Dokumen"
+                        >
+                          <Printer size={16} />
+                        </button>
+                        
+                        {/* Dropdown Menu Print */}
+                        {showPrintOptions === order.id && (
+                          <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-xl shadow-xl border border-gray-100 z-50 overflow-hidden animate-in fade-in slide-in-from-top-2">
+                            <div className="py-1">
+                              <button 
+                                onClick={() => { setPrintData({ order, type: 'surat_jalan' }); setShowPrintOptions(null); }}
+                                className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 text-gray-700 flex items-center gap-2"
+                              >
+                                <Printer size={14} className="text-gray-400"/> Surat Jalan
+                              </button>
+                              <button 
+                                onClick={() => { setPrintData({ order, type: 'invoice' }); setShowPrintOptions(null); }}
+                                className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 text-gray-700 flex items-center gap-2"
+                              >
+                                <DollarSign size={14} className="text-gray-400"/> Invoice / Tagihan
+                              </button>
+                              <button 
+                                onClick={() => { setPrintData({ order, type: 'tanda_terima' }); setShowPrintOptions(null); }}
+                                className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 text-gray-700 flex items-center gap-2"
+                              >
+                                <FileCheck size={14} className="text-gray-400"/> Tanda Terima
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        {/* Backdrop untuk menutup menu */}
+                        {showPrintOptions === order.id && (
+                          <div className="fixed inset-0 z-40" onClick={() => setShowPrintOptions(null)}></div>
+                        )}
+                      </div>
+
+                      <button 
+                        onClick={() => handleEditOrder(order)}
+                        className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" 
+                        title="Edit">
+                        <Edit size={16} />
+                      </button>
+                      <button 
+                        onClick={() => deleteOrder(order.id)}
+                        className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Hapus">
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {orders.length === 0 && (
+            <div className="p-12 text-center">
+              <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-50 mb-4">
+                <FileText size={32} className="text-gray-300" />
+              </div>
+              <p className="text-gray-500 font-medium">Belum ada pesanan ditemukan.</p>
+            </div>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+
+  const ExpensesView = () => (
+    <div className="space-y-6 animate-in fade-in duration-500">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+           <h2 className="text-2xl font-bold text-gray-800 tracking-tight">Pengeluaran</h2>
+           <p className="text-gray-500 text-sm">Kelola biaya operasional percetakan</p>
+        </div>
+        <Button onClick={() => setIsExpenseModalOpen(true)} icon={Plus} variant="secondary" className="w-full sm:w-auto">Catat Pengeluaran</Button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-2">
+          <Card className="overflow-hidden border-0">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-gray-50 text-gray-600 font-medium border-b border-gray-100">
+                  <tr>
+                    <th className="px-6 py-4 whitespace-nowrap">Tanggal</th>
+                    <th className="px-6 py-4 whitespace-nowrap">Keterangan</th>
+                    <th className="px-6 py-4 whitespace-nowrap">Kategori</th>
+                    <th className="px-6 py-4 text-right whitespace-nowrap">Jumlah</th>
+                    <th className="w-10"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {expenses.map((expense) => (
+                    <tr key={expense.id} className="hover:bg-gray-50/80 transition-colors">
+                      <td className="px-6 py-4 text-gray-500 whitespace-nowrap">{expense.date}</td>
+                      <td className="px-6 py-4 font-medium text-gray-800 min-w-[150px]">{expense.item}</td>
+                      <td className="px-6 py-4">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-600 whitespace-nowrap">
+                          {expense.category}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-right font-medium text-red-600 whitespace-nowrap">
+                        - {formatRupiah(expense.amount)}
+                      </td>
+                      <td className="px-2 text-center">
+                        <button onClick={() => deleteExpense(expense.id)} className="text-gray-300 hover:text-red-500 transition-colors">
+                          <X size={16} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+        <div>
+          <Card className="p-6 h-fit bg-gradient-to-br from-white to-red-50/30 border-red-100/50 sticky top-24">
+            <div className="flex items-center gap-3 mb-6">
+                <div className="p-3 bg-red-100 rounded-xl text-red-600">
+                    <TrendingDown size={24} />
+                </div>
+                <h3 className="font-bold text-gray-800 text-lg">Ringkasan Biaya</h3>
+            </div>
+            
+            <div className="space-y-4">
+              <div className="flex justify-between items-end">
+                <span className="text-gray-500 text-sm">Total Pengeluaran</span>
+                <span className="font-bold text-2xl text-gray-800">{formatRupiah(stats.totalExpenses)}</span>
+              </div>
+              
+              <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                <div className="h-full bg-red-400 rounded-full" style={{ width: '45%' }}></div>
+              </div>
+
+              <div className="pt-4 mt-4 border-t border-red-100/50">
+                <p className="text-xs leading-relaxed text-gray-500">
+                   <AlertCircle size={12} className="inline mr-1 -mt-0.5" />
+                   Pantau rasio pengeluaran terhadap omzet untuk menjaga margin keuntungan tetap sehat.
+                </p>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+
+  const SettingsView = () => (
+    <div className="space-y-8 animate-in fade-in duration-500">
+      
+      {/* Bagian 0: Profil Perusahaan (BARU) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-2 space-y-8">
+           {/* Section Profil */}
+           <Card className="p-6 border-indigo-100">
+             <div className="flex items-center gap-3 mb-6 border-b border-gray-100 pb-4">
+               <div className="p-2 bg-indigo-100 text-indigo-600 rounded-lg">
+                 <Building size={20} />
+               </div>
+               <div>
+                 <h2 className="text-xl font-bold text-gray-800">Profil Perusahaan</h2>
+                 <p className="text-gray-500 text-xs">Informasi ini akan tampil di Surat Jalan & Kop Surat</p>
+               </div>
+             </div>
+             
+             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-4">
+                   <div>
+                     <label className="block text-xs font-semibold text-gray-600 mb-1 flex items-center gap-1"><Building size={12}/> Nama Perusahaan</label>
+                     <input 
+                       type="text" 
+                       value={companyProfile.name}
+                       onChange={e => setCompanyProfile({...companyProfile, name: e.target.value})}
+                       className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-100 focus:outline-none text-sm"
+                     />
+                   </div>
+                   <div>
+                     <label className="block text-xs font-semibold text-gray-600 mb-1 flex items-center gap-1"><MapPin size={12}/> Alamat Lengkap</label>
+                     <textarea 
+                       rows={3}
+                       value={companyProfile.address}
+                       onChange={e => setCompanyProfile({...companyProfile, address: e.target.value})}
+                       className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-100 focus:outline-none text-sm resize-none"
+                     />
+                   </div>
+                   <div className="pt-2">
+                     <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider mb-3 flex items-center gap-1"><CreditCard size={12}/> Info Rekening Bank</h3>
+                     <div className="space-y-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                        <div>
+                          <label className="block text-[10px] font-semibold text-gray-500 mb-1">Nama Bank</label>
+                          <input 
+                            type="text" 
+                            placeholder="Contoh: BCA / Mandiri"
+                            value={companyProfile.bankName}
+                            onChange={e => setCompanyProfile({...companyProfile, bankName: e.target.value})}
+                            className="w-full px-3 py-1.5 border border-gray-300 rounded text-sm focus:outline-none focus:border-indigo-400"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-gray-500 mb-1">No. Rekening</label>
+                          <input 
+                            type="text" 
+                            placeholder="123-456-7890"
+                            value={companyProfile.bankAccount}
+                            onChange={e => setCompanyProfile({...companyProfile, bankAccount: e.target.value})}
+                            className="w-full px-3 py-1.5 border border-gray-300 rounded text-sm focus:outline-none focus:border-indigo-400"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-gray-500 mb-1">Atas Nama</label>
+                          <input 
+                            type="text" 
+                            placeholder="Nama Pemilik Rekening"
+                            value={companyProfile.bankHolder}
+                            onChange={e => setCompanyProfile({...companyProfile, bankHolder: e.target.value})}
+                            className="w-full px-3 py-1.5 border border-gray-300 rounded text-sm focus:outline-none focus:border-indigo-400"
+                          />
+                        </div>
+                     </div>
+                   </div>
+                </div>
+                <div className="space-y-4">
+                   <div>
+                     <label className="block text-xs font-semibold text-gray-600 mb-1 flex items-center gap-1"><Phone size={12}/> No. Telepon</label>
+                     <input 
+                       type="text" 
+                       value={companyProfile.phone}
+                       onChange={e => setCompanyProfile({...companyProfile, phone: e.target.value})}
+                       className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-100 focus:outline-none text-sm"
+                     />
+                   </div>
+                   <div>
+                     <label className="block text-xs font-semibold text-gray-600 mb-1 flex items-center gap-1"><Mail size={12}/> Email Resmi</label>
+                     <input 
+                       type="email" 
+                       value={companyProfile.email}
+                       onChange={e => setCompanyProfile({...companyProfile, email: e.target.value})}
+                       className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-100 focus:outline-none text-sm"
+                     />
+                   </div>
+                   <div>
+                     <label className="block text-xs font-semibold text-gray-600 mb-1 flex items-center gap-1"><ImageIcon size={12}/> Logo Perusahaan</label>
+                     <div className="flex items-center gap-3">
+                        {companyProfile.logo ? (
+                          <div className="h-12 w-12 rounded border border-gray-200 p-1 flex items-center justify-center bg-gray-50">
+                             <img src={companyProfile.logo} alt="Logo Preview" className="max-h-full max-w-full" />
+                          </div>
+                        ) : (
+                          <div className="h-12 w-12 rounded border border-dashed border-gray-300 flex items-center justify-center text-gray-400 bg-gray-50">
+                             <ImageIcon size={20}/>
+                          </div>
+                        )}
+                        <label className="flex-1 cursor-pointer">
+                           <span className="flex items-center justify-center gap-2 w-full px-4 py-2 bg-white border border-gray-200 text-gray-600 rounded-lg text-xs font-medium hover:bg-gray-50 transition-colors">
+                             <Upload size={14}/> {companyProfile.logo ? 'Ganti Logo' : 'Upload Logo'}
+                           </span>
+                           <input type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} />
+                        </label>
+                     </div>
+                   </div>
+                </div>
+             </div>
+           </Card>
+
+           {/* Bagian 1: Daftar Harga Standar */}
+           <div>
+            <div className="flex justify-between items-center mb-4">
+              <div>
+                <h2 className="text-xl font-bold text-gray-800 tracking-tight">Daftar Harga Dasar</h2>
+                <p className="text-gray-500 text-xs">Kelola layanan, harga umum dan standar rekanan</p>
+              </div>
+              <Button onClick={() => setIsAddServiceModalOpen(true)} icon={PackagePlus} variant="secondary" className="!py-2">Tambah Layanan</Button>
+            </div>
+
+            <Card className="overflow-hidden border-0">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-gray-50 text-gray-600 font-semibold border-b border-gray-100">
+                    <tr>
+                      <th className="px-6 py-4 w-1/3 min-w-[200px]">Nama Layanan</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Satuan</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Harga Umum</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Harga Rekanan</th>
+                      <th className="w-10"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {services.map((service) => (
+                      <tr key={service.id} className="hover:bg-gray-50/50 transition-colors group">
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg">
+                              <Tag size={16} />
+                            </div>
+                            <input 
+                              type="text" 
+                              value={service.name}
+                              onChange={(e) => handleUpdateService(service.id, 'name', e.target.value)}
+                              className="w-full bg-transparent border-b border-transparent focus:border-indigo-300 focus:outline-none font-medium text-gray-700 hover:border-gray-200 transition-colors"
+                            />
+                          </div>
+                        </td>
+                        <td className="px-6 py-4">
+                           <input 
+                              type="text" 
+                              value={service.unit}
+                              onChange={(e) => handleUpdateService(service.id, 'unit', e.target.value)}
+                              className="w-20 bg-gray-100 text-gray-600 px-2 py-1 rounded text-xs border border-transparent focus:bg-white focus:border-indigo-300 focus:outline-none text-center"
+                            />
+                        </td>
+                        <td className="px-6 py-4">
+                          <div className="relative">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs">Rp</span>
+                            <input 
+                              type="number" 
+                              value={service.priceGeneral}
+                              onChange={(e) => handleUpdateService(service.id, 'priceGeneral', parseInt(e.target.value) || 0)}
+                              className="w-28 pl-8 pr-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 outline-none text-sm transition-all bg-white"
+                            />
+                          </div>
+                        </td>
+                        <td className="px-6 py-4">
+                          <div className="relative">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs">Rp</span>
+                            <input 
+                              type="number" 
+                              value={service.priceRekanan}
+                              onChange={(e) => handleUpdateService(service.id, 'priceRekanan', parseInt(e.target.value) || 0)}
+                              className="w-28 pl-8 pr-3 py-2 border border-purple-200 rounded-lg focus:ring-2 focus:ring-purple-100 focus:border-purple-400 outline-none text-sm transition-all bg-purple-50/50 text-purple-700 font-medium"
+                            />
+                          </div>
+                        </td>
+                        <td className="px-2 text-center">
+                           <button 
+                             onClick={() => handleDeleteService(service.id)}
+                             className="p-2 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all rounded-full hover:bg-red-50"
+                             title="Hapus Layanan"
+                           >
+                              <Trash2 size={16} />
+                           </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          </div>
+        </div>
+
+        {/* Bagian 2: Manajemen Rekanan Spesifik */}
+        <div>
+          <div className="flex justify-between items-center mb-4">
+            <div>
+              <h2 className="text-xl font-bold text-gray-800 tracking-tight">Manajemen Rekanan</h2>
+              <p className="text-gray-500 text-xs">Atur harga khusus per rekanan</p>
+            </div>
+            <Button onClick={() => setIsAddPartnerModalOpen(true)} icon={UserPlus} variant="secondary" className="!py-2">Tambah Rekanan</Button>
+          </div>
+
+          <div className="space-y-4">
+             {partners.map(partner => (
+               <Card key={partner.id} className="p-5 border-l-4 border-l-purple-500 hover:shadow-md transition-shadow relative group">
+                 <button 
+                    onClick={() => handleDeletePartner(partner.id)}
+                    className="absolute top-4 right-4 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+                    title="Hapus Rekanan"
+                 >
+                    <Trash2 size={16} />
+                 </button>
+                 <div className="flex justify-between items-start mb-3">
+                    <div>
+                      <h3 className="font-bold text-gray-800 text-base">{partner.name}</h3>
+                      <p className="text-xs text-gray-500">{partner.phone}</p>
+                    </div>
+                    <div className="bg-purple-100 text-purple-600 p-2 rounded-lg">
+                      <UserCheck size={18} />
+                    </div>
+                 </div>
+                 
+                 <div className="mb-4">
+                   <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-2">Harga Spesial Aktif:</div>
+                   {Object.keys(partner.customPrices).length > 0 ? (
+                     <ul className="space-y-1">
+                       {Object.entries(partner.customPrices).map(([svcName, price]) => (
+                         <li key={svcName} className="text-xs flex justify-between border-b border-gray-100 pb-1 last:border-0">
+                           <span className="text-gray-600 truncate w-2/3">{svcName}</span>
+                           <span className="font-bold text-purple-700">{formatRupiah(price)}</span>
+                         </li>
+                       ))}
+                     </ul>
+                   ) : (
+                     <p className="text-xs text-gray-400 italic">Menggunakan harga rekanan standar.</p>
+                   )}
+                 </div>
+
+                 <button 
+                   onClick={() => setEditingPartner(partner)}
+                   className="w-full py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-2"
+                 >
+                   <Percent size={12} /> Atur Harga Khusus
+                 </button>
+               </Card>
+             ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 flex print:bg-white">
+      {/* Mobile Backdrop for Sidebar */}
+      {sidebarOpen && (
+        <div 
+          className="fixed inset-0 bg-black/50 z-30 md:hidden backdrop-blur-sm animate-in fade-in duration-200"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Sidebar Navigation - Responsive */}
+      <aside className={`
+        fixed inset-y-0 left-0 z-40 bg-[#0F172A] text-white transition-transform duration-300 ease-in-out shadow-2xl
+        w-64 md:w-auto
+        ${sidebarOpen ? 'translate-x-0 md:w-72' : '-translate-x-full md:translate-x-0 md:w-24'}
+        print:hidden
+      `}>
+        <div className="p-6 flex items-center gap-4 border-b border-white/10 h-20">
+           {companyProfile.logo ? (
+             <div className="h-10 w-10 bg-white rounded-lg p-0.5 flex items-center justify-center shadow-lg shadow-indigo-500/30 overflow-hidden shrink-0">
+                <img src={companyProfile.logo} alt="Logo" className="w-full h-full object-contain" />
+             </div>
+           ) : (
+             <div className="bg-gradient-to-br from-indigo-500 to-violet-600 p-2.5 rounded-xl shadow-lg shadow-indigo-500/30 shrink-0">
+               <Printer size={22} className="text-white" />
+             </div>
+           )}
+          
+          <div className={`transition-opacity duration-300 ${sidebarOpen ? 'opacity-100' : 'md:opacity-0 md:hidden opacity-100'} overflow-hidden`}>
+            <h1 className="font-bold text-lg leading-none tracking-tight truncate">{companyProfile.name}</h1>
+            <p className="text-[10px] text-indigo-300 font-medium mt-1 tracking-wide uppercase">Printing Management</p>
+          </div>
+        </div>
+
+        <nav className="flex-1 py-8 px-4 space-y-2 overflow-y-auto">
+          {[
+            { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+            { id: 'orders', label: 'Pesanan', icon: ShoppingCart },
+            { id: 'expenses', label: 'Pengeluaran', icon: Wallet },
+            { id: 'settings', label: 'Pengaturan', icon: Settings },
+          ].map((item) => (
+            <button
+              key={item.id}
+              onClick={() => {
+                setActiveTab(item.id);
+                // On mobile, close sidebar after clicking
+                if (window.innerWidth < 768) setSidebarOpen(false);
+              }}
+              className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-xl transition-all duration-200 group relative overflow-hidden ${
+                activeTab === item.id 
+                  ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/50' 
+                  : 'text-slate-400 hover:bg-white/5 hover:text-white'
+              }`}
+            >
+              <item.icon size={22} className={`transition-colors shrink-0 ${activeTab === item.id ? 'text-white' : 'group-hover:text-indigo-400'}`} />
+              <span className={`font-medium text-[15px] transition-all duration-300 ${sidebarOpen ? 'opacity-100' : 'md:opacity-0 md:hidden opacity-100'}`}>
+                {item.label}
+              </span>
+              
+              {/* Active Indicator Line */}
+              {activeTab === item.id && (
+                  <div className="absolute left-0 top-1/2 -translate-y-1/2 h-8 w-1 bg-indigo-300 rounded-r-full"></div>
+              )}
+            </button>
+          ))}
+        </nav>
+
+        <div className="p-6 border-t border-white/10 hidden md:block">
+          <button 
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="w-full flex items-center justify-center p-3 text-slate-400 hover:bg-white/5 hover:text-white rounded-xl transition-colors"
+          >
+            {sidebarOpen ? <div className="flex items-center gap-2 text-sm font-medium"><Menu size={18} /> <span>Collapse</span></div> : <Menu size={22} />}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <main className={`flex-1 transition-all duration-300 ease-in-out ${sidebarOpen ? 'md:ml-72' : 'md:ml-24'} ml-0 print:m-0 print:w-full min-w-0`}>
+        {/* Header Mobile / Title - Hidden on Print */}
+        <header className="print:hidden bg-white/80 backdrop-blur-md border-b border-gray-200 sticky top-0 z-20 px-4 md:px-8 h-16 md:h-20 flex justify-between items-center shadow-sm">
+          <div className="flex items-center gap-3 md:gap-4">
+             {/* Mobile Hamburger Button */}
+             <button 
+               onClick={() => setSidebarOpen(true)}
+               className="md:hidden p-2 -ml-2 text-gray-600 hover:bg-gray-100 rounded-lg"
+             >
+               <Menu size={24} />
+             </button>
+             
+             <h2 className="text-lg md:text-2xl font-bold capitalize text-gray-800 tracking-tight truncate">
+                {activeTab === 'dashboard' ? 'Ringkasan Bisnis' : activeTab}
+             </h2>
+          </div>
+          
+          <div className="flex items-center gap-4 md:gap-6">
+            <button className="relative p-2 text-gray-400 hover:text-indigo-600 transition-colors">
+                 <div className="absolute top-1.5 right-2 h-1.5 w-1.5 md:h-2 md:w-2 bg-red-500 rounded-full border-2 border-white"></div>
+                 <AlertCircle size={20} className="md:w-[22px] md:h-[22px]" />
+            </button>
+            <div className="h-6 md:h-8 w-[1px] bg-gray-200 hidden sm:block"></div>
+            <div className="flex items-center gap-3">
+              <div className="text-right hidden sm:block">
+                <p className="text-sm font-bold text-gray-700">Admin Utama</p>
+                <p className="text-xs text-gray-500">{companyProfile.name}</p>
+              </div>
+              <div className="h-8 w-8 md:h-10 md:w-10 bg-gradient-to-tr from-indigo-500 to-violet-500 rounded-full flex items-center justify-center text-white font-bold text-xs md:text-sm shadow-md ring-2 ring-white">
+                FP
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Dynamic Content */}
+        <div className="p-4 md:p-8 max-w-7xl mx-auto print:p-0">
+          {activeTab === 'dashboard' && <DashboardView />}
+          {activeTab === 'orders' && <OrdersView />}
+          {activeTab === 'expenses' && <ExpensesView />}
+          {activeTab === 'settings' && <SettingsView />}
+        </div>
+      </main>
+
+      {/* Modal Cetak Dokumen (Unified) */}
+      {printData && (
+        <PrintPreviewModal 
+          order={printData.order}
+          type={printData.type}
+          companyProfile={companyProfile}
+          onClose={() => setPrintData(null)} 
+        />
+      )}
+
+      {/* Modal Edit Harga Partner */}
+      {editingPartner && (
+        <div className="fixed inset-0 bg-gray-900/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in duration-200">
+          <Card className="w-full max-w-2xl overflow-hidden shadow-2xl border-0 ring-1 ring-black/5">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-purple-50/50">
+              <div>
+                 <h3 className="font-bold text-xl text-gray-800">Atur Harga: {editingPartner.name}</h3>
+                 <p className="text-sm text-gray-500">Sesuaikan harga khusus untuk rekanan ini</p>
+              </div>
+              <button onClick={() => setEditingPartner(null)} className="p-2 bg-white rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors shadow-sm border border-gray-100"><X size={20}/></button>
+            </div>
+            
+            <div className="p-6 max-h-[60vh] overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-gray-500 font-semibold border-b border-gray-100 text-left">
+                  <tr>
+                    <th className="py-3 px-4">Layanan</th>
+                    <th className="py-3 px-4">Harga Rekanan Standar</th>
+                    <th className="py-3 px-4">Harga Khusus {editingPartner.name}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {services.map(service => {
+                    const hasCustomPrice = editingPartner.customPrices[service.name] !== undefined;
+                    return (
+                      <tr key={service.id} className="hover:bg-gray-50/50">
+                        <td className="py-3 px-4 font-medium text-gray-700">{service.name}</td>
+                        <td className="py-3 px-4 text-gray-500">{formatRupiah(service.priceRekanan)}</td>
+                        <td className="py-3 px-4">
+                          <div className="relative">
+                            <span className={`absolute left-3 top-1/2 -translate-y-1/2 text-xs ${hasCustomPrice ? 'text-purple-600' : 'text-gray-400'}`}>Rp</span>
+                            <input 
+                              type="number"
+                              placeholder="Default"
+                              value={editingPartner.customPrices[service.name] || ''}
+                              onChange={(e) => handleSavePartnerPrice(editingPartner.id, service.name, e.target.value)}
+                              className={`w-full pl-8 pr-3 py-2 border rounded-lg focus:ring-2 focus:outline-none transition-all ${
+                                hasCustomPrice 
+                                  ? 'border-purple-300 bg-purple-50 focus:ring-purple-200 font-bold text-purple-700' 
+                                  : 'border-gray-200 bg-white focus:ring-indigo-100'
+                              }`}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <div className="mt-4 text-xs text-gray-500 bg-blue-50 p-3 rounded-lg flex items-start gap-2">
+                 <AlertCircle size={14} className="mt-0.5 text-blue-500"/>
+                 <p>Kosongkan kolom "Harga Khusus" jika ingin menggunakan harga rekanan standar (default).</p>
+              </div>
+            </div>
+
+            <div className="p-4 border-t border-gray-100 flex justify-end bg-gray-50/50">
+               <Button onClick={() => setEditingPartner(null)}>Selesai</Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Modal Tambah Rekanan */}
+      {isAddPartnerModalOpen && (
+        <div className="fixed inset-0 bg-gray-900/40 z-50 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in duration-200">
+          <Card className="w-full max-w-md overflow-hidden shadow-2xl border-0 ring-1 ring-black/5 mx-4">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+              <div>
+                 <h3 className="font-bold text-xl text-gray-800">Tambah Rekanan Baru</h3>
+                 <p className="text-sm text-gray-500">Masukkan data mitra bisnis baru</p>
+              </div>
+              <button onClick={() => setIsAddPartnerModalOpen(false)} className="p-2 bg-white rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors shadow-sm border border-gray-100"><X size={20}/></button>
+            </div>
+            <form onSubmit={handleAddPartner} className="p-6 space-y-5">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Nama Rekanan / Perusahaan</label>
+                <input 
+                  required
+                  type="text" 
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-4 focus:ring-indigo-50 focus:border-indigo-500 focus:outline-none transition-all text-sm"
+                  placeholder="Contoh: Percetakan ABC"
+                  value={newPartner.name}
+                  onChange={e => setNewPartner({...newPartner, name: e.target.value})}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">No. Telepon / WA</label>
+                <input 
+                  required
+                  type="text" 
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-4 focus:ring-indigo-50 focus:border-indigo-500 focus:outline-none transition-all text-sm"
+                  placeholder="08..."
+                  value={newPartner.phone}
+                  onChange={e => setNewPartner({...newPartner, phone: e.target.value})}
+                />
+              </div>
+
+              <div className="flex gap-3 pt-4 border-t border-gray-50">
+                <Button variant="secondary" className="flex-1" onClick={() => setIsAddPartnerModalOpen(false)} type="button">Batal</Button>
+                <Button variant="primary" className="flex-1" type="submit">Simpan Rekanan</Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Modal Tambah Layanan (NEW) */}
+      {isAddServiceModalOpen && (
+        <div className="fixed inset-0 bg-gray-900/40 z-50 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in duration-200">
+          <Card className="w-full max-w-md overflow-hidden shadow-2xl border-0 ring-1 ring-black/5 mx-4">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+              <div>
+                 <h3 className="font-bold text-xl text-gray-800">Tambah Layanan Baru</h3>
+                 <p className="text-sm text-gray-500">Masukkan detail layanan cetak baru</p>
+              </div>
+              <button onClick={() => setIsAddServiceModalOpen(false)} className="p-2 bg-white rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors shadow-sm border border-gray-100"><X size={20}/></button>
+            </div>
+            <form onSubmit={handleAddService} className="p-6 space-y-5">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Nama Layanan</label>
+                <input 
+                  required
+                  type="text" 
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-4 focus:ring-indigo-50 focus:border-indigo-500 focus:outline-none transition-all text-sm"
+                  placeholder="Contoh: Cetak Brosur A4"
+                  value={newService.name}
+                  onChange={e => setNewService({...newService, name: e.target.value})}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Satuan</label>
+                <input 
+                  required
+                  type="text" 
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-4 focus:ring-indigo-50 focus:border-indigo-500 focus:outline-none transition-all text-sm"
+                  placeholder="Contoh: Rim, Pcs, Meter"
+                  value={newService.unit}
+                  onChange={e => setNewService({...newService, unit: e.target.value})}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">Harga Umum</label>
+                    <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-medium text-xs">Rp</span>
+                        <input 
+                        required
+                        type="number" 
+                        min="0"
+                        className="w-full pl-8 pr-3 py-3 border border-gray-200 rounded-xl focus:ring-4 focus:ring-indigo-50 focus:border-indigo-500 focus:outline-none transition-all text-sm"
+                        value={newService.priceGeneral}
+                        onChange={e => setNewService({...newService, priceGeneral: parseInt(e.target.value) || 0})}
+                        />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">Harga Rekanan</label>
+                    <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-medium text-xs">Rp</span>
+                        <input 
+                        required
+                        type="number" 
+                        min="0"
+                        className="w-full pl-8 pr-3 py-3 border border-gray-200 rounded-xl focus:ring-4 focus:ring-indigo-50 focus:border-indigo-500 focus:outline-none transition-all text-sm"
+                        value={newService.priceRekanan}
+                        onChange={e => setNewService({...newService, priceRekanan: parseInt(e.target.value) || 0})}
+                        />
+                    </div>
+                  </div>
+              </div>
+
+              <div className="flex gap-3 pt-4 border-t border-gray-50">
+                <Button variant="secondary" className="flex-1" onClick={() => setIsAddServiceModalOpen(false)} type="button">Batal</Button>
+                <Button variant="primary" className="flex-1" type="submit">Simpan Layanan</Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Modal Tambah Pesanan (ELEGANT REDESIGN) */}
+      {isOrderModalOpen && (
+        <div className="fixed inset-0 bg-gray-900/60 z-50 flex items-center justify-center p-4 backdrop-blur-md animate-in fade-in duration-200 print:hidden">
+          <Card className="w-full max-w-4xl overflow-hidden shadow-2xl border-0 ring-1 ring-black/5 max-h-[90vh] flex flex-col">
+            {/* Header Modal */}
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gradient-to-r from-indigo-50 to-white shrink-0">
+              <div className="flex items-center gap-3">
+                 <div className="p-2.5 bg-indigo-600 text-white rounded-xl shadow-lg shadow-indigo-200">
+                    <ShoppingCart size={24} />
+                 </div>
+                 <div>
+                    <h3 className="font-bold text-xl text-gray-800">{editingOrderId ? 'Edit Pesanan' : 'Pesanan Baru'}</h3>
+                    <p className="text-sm text-gray-500">{editingOrderId ? 'Perbarui data transaksi' : 'Input transaksi pelanggan'}</p>
+                 </div>
+              </div>
+              <button onClick={closeOrderModal} className="p-2 bg-white rounded-full text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors shadow-sm border border-gray-200"><X size={20}/></button>
+            </div>
+            
+            <div className="overflow-y-auto p-8 bg-gray-50/50">
+                
+                {/* ✨ Magic Input Toggle */}
+                <div className="mb-6">
+                  <button 
+                    onClick={() => setShowMagicInput(!showMagicInput)}
+                    className="w-full flex items-center justify-between p-4 bg-white hover:bg-indigo-50/50 rounded-xl border border-dashed border-indigo-200 text-indigo-700 transition-all text-sm font-medium shadow-sm group"
+                  >
+                    <span className="flex items-center gap-3">
+                        <div className="p-1.5 bg-indigo-100 rounded-lg text-indigo-600 group-hover:scale-110 transition-transform"><Sparkles size={16}/></div> 
+                        Isi Form Otomatis dengan AI (Magic Input)
+                    </span>
+                    {showMagicInput ? <ChevronRight size={16} className="-rotate-90"/> : <ChevronRight size={16} className="rotate-90"/>}
+                  </button>
+                  
+                  {showMagicInput && (
+                    <div className="mt-3 p-4 bg-white border border-indigo-100 rounded-xl shadow-sm animate-in slide-in-from-top-2">
+                      <textarea 
+                        className="w-full p-3 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-200 focus:outline-none resize-none bg-gray-50 focus:bg-white transition-colors"
+                        rows="3"
+                        placeholder="Contoh: Bos, pesen spanduk warung pecel 3x1 2 biji buat Pak Budi."
+                        value={magicInputText}
+                        onChange={(e) => setMagicInputText(e.target.value)}
+                      ></textarea>
+                      <div className="mt-3 flex justify-end">
+                        <Button variant="ai" onClick={handleMagicInput} disabled={aiLoading || !magicInputText}>
+                          {aiLoading ? <><Loader2 size={14} className="animate-spin"/> Memproses...</> : <><Sparkles size={14}/> Proses Chat</>}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <form id="orderForm" onSubmit={handleAddOrder} className="space-y-8">
+                  
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                      {/* Left Column: Customer & Product Info */}
+                      <div className="space-y-6">
+                          {/* Section 1: Informasi Pelanggan */}
+                          <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
+                             <div className="flex items-center gap-2 mb-4 pb-3 border-b border-gray-100">
+                                <Users size={18} className="text-gray-400" />
+                                <h4 className="text-sm font-bold text-gray-700 uppercase tracking-wider">Informasi Pelanggan</h4>
+                             </div>
+                             
+                             <div className="space-y-4">
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-500 mb-2">Tipe Pelanggan</label>
+                                    <div className="flex bg-gray-100 p-1 rounded-lg">
+                                        <button
+                                            type="button"
+                                            onClick={() => setNewOrder({...newOrder, customerType: 'Umum', client: ''})}
+                                            className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all ${newOrder.customerType === 'Umum' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            Umum
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setNewOrder({...newOrder, customerType: 'Rekanan', client: partners[0]?.name || ''})}
+                                            className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all ${newOrder.customerType === 'Rekanan' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            Rekanan
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-500 mb-1.5">Nama Pelanggan</label>
+                                    {newOrder.customerType === 'Rekanan' ? (
+                                        <div className="relative">
+                                        <select
+                                            required
+                                            className="w-full pl-4 pr-10 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-100 focus:border-purple-400 focus:outline-none transition-all text-sm appearance-none bg-white font-medium text-gray-800"
+                                            value={newOrder.client}
+                                            onChange={e => setNewOrder({...newOrder, client: e.target.value})}
+                                        >
+                                            {partners.map(partner => (
+                                            <option key={partner.id} value={partner.name}>{partner.name}</option>
+                                            ))}
+                                        </select>
+                                        <ChevronRight size={16} className="absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-gray-400 pointer-events-none" />
+                                        </div>
+                                    ) : (
+                                        <input 
+                                        required
+                                        type="text" 
+                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 focus:outline-none transition-all text-sm"
+                                        placeholder="Nama pelanggan..."
+                                        value={newOrder.client}
+                                        onChange={e => setNewOrder({...newOrder, client: e.target.value})}
+                                        />
+                                    )}
+                                </div>
+                             </div>
+                          </div>
+
+                          {/* Section 2: Detail Produk */}
+                          <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
+                             <div className="flex items-center gap-2 mb-4 pb-3 border-b border-gray-100">
+                                <PackagePlus size={18} className="text-gray-400" />
+                                <h4 className="text-sm font-bold text-gray-700 uppercase tracking-wider">Detail Pesanan</h4>
+                             </div>
+
+                             <div className="space-y-4">
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-500 mb-1.5">Layanan</label>
+                                        <div className="relative">
+                                            <select 
+                                            className="w-full pl-3 pr-8 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-100 focus:outline-none text-sm appearance-none bg-white"
+                                            value={newOrder.type}
+                                            onChange={e => setNewOrder({...newOrder, type: e.target.value})}
+                                            >
+                                            {services.map(service => (
+                                                <option key={service.id} value={service.name}>{service.name}</option>
+                                            ))}
+                                            </select>
+                                            <ChevronRight size={14} className="absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-gray-400 pointer-events-none" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-500 mb-1.5">No. PO (Opsional)</label>
+                                        <input 
+                                            type="text" 
+                                            className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-100 focus:outline-none text-sm"
+                                            placeholder="Nomor PO..."
+                                            value={newOrder.poNumber}
+                                            onChange={e => setNewOrder({...newOrder, poNumber: e.target.value})}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-500 mb-1.5">Deskripsi Item</label>
+                                    <input 
+                                        required
+                                        type="text" 
+                                        className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-100 focus:outline-none text-sm"
+                                        placeholder="Contoh: Banner Warung 3x1"
+                                        value={newOrder.item}
+                                        onChange={e => setNewOrder({...newOrder, item: e.target.value})}
+                                    />
+                                </div>
+
+                                {/* Dynamic Inputs based on Service Unit */}
+                                {services.find(s => s.name === newOrder.type)?.unit.toLowerCase() === 'meter' && (
+                                    <div className="bg-gray-50 p-3 rounded-xl border border-dashed border-gray-300 grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Panjang (m)</label>
+                                            <input 
+                                            required
+                                            type="number"
+                                            min="0.1"
+                                            step="0.01"
+                                            className="w-full px-3 py-1.5 border border-gray-200 rounded-md focus:outline-none text-sm text-center font-mono font-bold"
+                                            value={newOrder.width}
+                                            onChange={e => setNewOrder({...newOrder, width: parseFloat(e.target.value) || 0})}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Lebar (m)</label>
+                                            <input 
+                                            required
+                                            type="number"
+                                            min="0.1"
+                                            step="0.01"
+                                            className="w-full px-3 py-1.5 border border-gray-200 rounded-md focus:outline-none text-sm text-center font-mono font-bold"
+                                            value={newOrder.height}
+                                            onChange={e => setNewOrder({...newOrder, height: parseFloat(e.target.value) || 0})}
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+                             </div>
+                          </div>
+                      </div>
+
+                      {/* Right Column: Pricing & Payment */}
+                      <div className="flex flex-col h-full">
+                          <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm flex-1 flex flex-col">
+                             <div className="flex items-center gap-2 mb-4 pb-3 border-b border-gray-100">
+                                <Banknote size={18} className="text-gray-400" />
+                                <h4 className="text-sm font-bold text-gray-700 uppercase tracking-wider">Harga & Pembayaran</h4>
+                             </div>
+
+                             <div className="space-y-6 flex-1">
+                                <div className="grid grid-cols-2 gap-5">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-500 mb-1.5">Jumlah (Qty)</label>
+                                        <input 
+                                            required
+                                            type="number" 
+                                            min="1"
+                                            className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-100 focus:outline-none text-sm font-bold"
+                                            value={newOrder.qty}
+                                            onChange={e => setNewOrder({...newOrder, qty: parseInt(e.target.value) || 0})}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-500 mb-1.5 truncate">
+                                            Harga Satuan 
+                                            {newOrder.customerType === 'Rekanan' && <span className="text-purple-600 ml-1 text-[10px]">(Rekanan)</span>}
+                                        </label>
+                                        <div className="relative">
+                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs font-medium">Rp</span>
+                                            <input 
+                                            required
+                                            type="number" 
+                                            min="0"
+                                            className={`w-full pl-8 pr-4 py-2.5 border rounded-xl focus:ring-2 focus:outline-none text-sm font-bold ${
+                                                newOrder.customerType === 'Rekanan' 
+                                                ? 'border-purple-200 bg-purple-50 text-purple-700 focus:ring-purple-100' 
+                                                : 'border-gray-200 focus:ring-indigo-100'
+                                            }`}
+                                            value={newOrder.price}
+                                            onChange={e => setNewOrder({...newOrder, price: parseInt(e.target.value) || 0})}
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                {/* Total Preview Box */}
+                                <div className="bg-indigo-50/50 rounded-xl p-4 border border-indigo-100">
+                                    <div className="flex justify-between items-center">
+                                        <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Total Tagihan</span>
+                                        <span className="text-2xl font-black text-indigo-700 tracking-tight">{formatRupiah(calculateTotalEstimate())}</span>
+                                    </div>
+                                </div>
+
+                                {/* Payment Section */}
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-500 mb-2">Status Pembayaran</label>
+                                    <div className="grid grid-cols-3 gap-2 mb-4">
+                                        <button
+                                            type="button"
+                                            onClick={() => setNewOrder({...newOrder, paymentStatus: 'Unpaid'})}
+                                            className={`py-2 text-xs font-bold rounded-lg border transition-all ${newOrder.paymentStatus === 'Unpaid' ? 'bg-red-50 border-red-200 text-red-600 ring-1 ring-red-200' : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50'}`}
+                                        >
+                                            Belum Bayar
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setNewOrder({...newOrder, paymentStatus: 'DP'})}
+                                            className={`py-2 text-xs font-bold rounded-lg border transition-all ${newOrder.paymentStatus === 'DP' ? 'bg-orange-50 border-orange-200 text-orange-600 ring-1 ring-orange-200' : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50'}`}
+                                        >
+                                            DP / Uang Muka
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setNewOrder({...newOrder, paymentStatus: 'Paid'})}
+                                            className={`py-2 text-xs font-bold rounded-lg border transition-all ${newOrder.paymentStatus === 'Paid' ? 'bg-green-50 border-green-200 text-green-600 ring-1 ring-green-200' : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50'}`}
+                                        >
+                                            LUNAS
+                                        </button>
+                                    </div>
+
+                                    {/* Conditional Input for DP */}
+                                    {newOrder.paymentStatus === 'DP' && (
+                                        <div className="animate-in fade-in slide-in-from-top-2">
+                                            <label className="block text-xs font-semibold text-orange-600 mb-1.5">Nominal Uang Muka (DP)</label>
+                                            <div className="relative">
+                                                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-orange-400 font-bold">Rp</span>
+                                                <input 
+                                                required
+                                                type="number" 
+                                                min="0"
+                                                max={calculateTotalEstimate()}
+                                                className="w-full pl-10 pr-4 py-3 border border-orange-200 bg-orange-50/30 rounded-xl focus:ring-2 focus:ring-orange-100 focus:outline-none text-lg font-bold text-gray-800"
+                                                value={newOrder.paidAmount}
+                                                onChange={e => setNewOrder({...newOrder, paidAmount: parseInt(e.target.value) || 0})}
+                                                />
+                                            </div>
+                                            <div className="mt-2 text-right">
+                                                <span className="text-xs text-gray-500">Sisa Tagihan: <span className="font-bold text-gray-800">{formatRupiah(calculateTotalEstimate() - newOrder.paidAmount)}</span></span>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                             </div>
+                          </div>
+                      </div>
+                  </div>
+                </form>
+            </div>
+
+            {/* Footer Modal */}
+            <div className="p-6 border-t border-gray-100 shrink-0 bg-white flex justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                <Button variant="secondary" onClick={closeOrderModal} type="button" className="!px-6">Batal</Button>
+                <Button variant="primary" className="!px-8" type="submit" onClick={() => document.getElementById('orderForm').requestSubmit()}>
+                   {editingOrderId ? 'Simpan Perubahan' : 'Buat Pesanan'}
+                </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Modal Tambah Pengeluaran */}
+      {isExpenseModalOpen && (
+        <div className="fixed inset-0 bg-gray-900/40 z-50 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in duration-200 print:hidden">
+          <Card className="w-full max-w-md overflow-hidden shadow-2xl border-0 ring-1 ring-black/5 mx-4">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+              <div>
+                 <h3 className="font-bold text-xl text-gray-800">Catat Pengeluaran</h3>
+                 <p className="text-sm text-gray-500">Monitor biaya operasional harian</p>
+              </div>
+              <button onClick={() => setIsExpenseModalOpen(false)} className="p-2 bg-white rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors shadow-sm border border-gray-100"><X size={20}/></button>
+            </div>
+            <form onSubmit={handleAddExpense} className="p-6 space-y-5">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Item Pengeluaran</label>
+                <input 
+                  required
+                  type="text" 
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-4 focus:ring-red-50 focus:border-red-400 focus:outline-none transition-all text-sm"
+                  placeholder="Contoh: Beli Tinta, Listrik"
+                  value={newExpense.item}
+                  onChange={e => setNewExpense({...newExpense, item: e.target.value})}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Kategori</label>
+                <div className="relative">
+                  <select 
+                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-4 focus:ring-red-50 focus:border-red-400 focus:outline-none transition-all text-sm appearance-none bg-white"
+                    value={newExpense.category}
+                    onChange={e => setNewExpense({...newExpense, category: e.target.value})}
+                  >
+                    <option value="Bahan Baku">Bahan Baku</option>
+                    <option value="Operasional">Operasional (Listrik/Air/Internet)</option>
+                    <option value="Gaji">Gaji Karyawan</option>
+                    <option value="Maintenance">Maintenance Mesin</option>
+                    <option value="Lainnya">Lainnya</option>
+                  </select>
+                  <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
+                      <ChevronRight size={16} className="rotate-90" />
+                  </div>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Biaya (Rp)</label>
+                <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-medium">Rp</span>
+                    <input 
+                      required
+                      type="number" 
+                      min="0"
+                      className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl focus:ring-4 focus:ring-red-50 focus:border-red-400 focus:outline-none transition-all text-sm"
+                      value={newExpense.amount}
+                      onChange={e => setNewExpense({...newExpense, amount: parseInt(e.target.value) || 0})}
+                    />
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-4 border-t border-gray-50">
+                <Button variant="secondary" className="flex-1" onClick={() => setIsExpenseModalOpen(false)} type="button">Batal</Button>
+                <Button variant="danger" className="flex-1" type="submit">Simpan</Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
